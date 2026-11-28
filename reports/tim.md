@@ -138,20 +138,92 @@ Selain itu, tim telah menetapkan aturan identifikasi duplikasi dan revisi data s
 
 Setiap keputusan dicatat dalam `log-keputusan.csv`, sedangkan hasil profiling dan deteksi calon anomali disimpan dalam berkas laporan. Pendekatan ini menjaga keterlacakan data serta memastikan bahwa perubahan pada tahap berikutnya dapat dipertanggungjawabkan.
 
-## Integrasi dan Perbandingan Seri
+## Integrasi dan Rekonsiliasi
 
-Integrasi dilakukan dengan memperhatikan kesamaan definisi indikator, satuan, cakupan wilayah, rincian, dan periode pengamatan. Hal ini diperlukan agar perbandingan antara dua sumber tidak menghasilkan kesimpulan yang keliru akibat perbedaan karakteristik data.
+Bagian ini mendokumentasikan hasil integrasi dan rekonsiliasi lintas sumber pada lapisan Gold (`data/gold/rekonsiliasi_nasional.parquet`, `data/gold/gudang.duckdb`, `data/gold/panel_var192.parquet`, `data/gold/panel_var2190.parquet`, `data/gold/panel_var2191.parquet`, dan `data/gold/panel.parquet`) beserta aturan yang tercatat di `log-keputusan.csv`. Seluruh selisih dijelaskan dan **tidak dihapus** ataupun diisi secara sintetis.
 
-Pasangan pembanding utama yang ditetapkan adalah:
+### 1. Pasangan yang Dibandingkan
 
-- BPS `var192`, wilayah Indonesia (`9999`), rincian Jumlah.
-- WDI `SI.POV.NAHC`, indikator rasio penduduk miskin berdasarkan garis kemiskinan nasional.
+| ID | Seri Kiri (Utama / Panel Gold) | Seri Kanan (Pembanding / Nasional) | Cakupan & Rincian | Periode Irisan | Dasar Keputusan |
+|---|---|---|---|---|---|
+| **P1** | BPS `var192` — Persentase Penduduk Miskin (P0), satuan `persen` | WDI `SI.POV.NAHC` — *Poverty headcount ratio at national poverty lines*, satuan `persen` | Wilayah Indonesia (`9999`), rincian `Jumlah` (BPS) vs `Total` (WDI). Rincian `Perkotaan` & `Perdesaan` tidak dipasangkan (`K-004`). | **19 tahun** (`2007`–`2025`): `5` periode tahunan (`2007`–`2011`) + `14` semesteran (`2012`–`2025`) | `K-002`, `K-004`, `K-005`, `K-013`, `K-014` |
+| **P2a** | BPS `var2190` — Jumlah Desa Mandiri (agregat 33 provinsi aktif di `panel_var2190.parquet`), satuan `desa` | BPS `var2190` — Baris Indonesia (`9999`) di `gudang.duckdb` (`silver`), satuan `desa` | Agregat nasional penjumlahan provinsi vs baris agregat nasional BPS (karena seri desa tidak memiliki pembanding WDI). | **3 tahun** (`2019`–`2021`) | `K-013`, `K-015`, `K-016` |
+| **P2b** | BPS `var2191` — Jumlah Desa Tertinggal (agregat 33 provinsi aktif di `panel_var2191.parquet`: `Desa Sangat Tertinggal`, `Desa Tertinggal`, `Jumlah`), satuan `desa` | BPS `var2191` — Baris Indonesia (`9999`) di `gudang.duckdb` (`silver`), satuan `desa` | Agregat nasional penjumlahan provinsi vs baris agregat nasional BPS untuk ketiga rincian desa tertinggal. | **3 tahun** (`2019`–`2021`) | `K-007`, `K-013`, `K-015`, `K-016` |
+| **P2 (Konteks)** | BPS `var2191` (`Jumlah` desa tertinggal + sangat tertinggal), satuan `desa` | BPS `var2190` (`Tidak ada` / desa mandiri), satuan `desa` | Perbandingan kontekstual antarseri desa pada 33 provinsi aktif (DKI Jakarta tidak diterbitkan; 4 DOB Papua belum terbentuk). | **3 tahun** (`2019`–`2021`) | `K-013`, `K-015`, `K-016` |
 
-Periode perbandingan ditetapkan pada 2007–2025 dengan total 19 tahun irisan. Perbandingan tidak dilakukan pada rincian perkotaan dan perdesaan karena WDI tidak menyediakan rincian yang sebanding.
+### 2. Besar Selisih pada Tabel Rekonsiliasi
 
-Perbedaan nilai antara kedua sumber tidak langsung dianggap sebagai kesalahan data. Perbedaan tersebut perlu dianalisis berdasarkan kemungkinan perbedaan definisi, metode penghitungan, cakupan, dan periode rilis data.
+#### A. Ringkasan `data/gold/rekonsiliasi_nasional.parquet` (Pencocokan Kunci Periode Persis)
 
-Untuk seri jumlah desa mandiri dan desa tertinggal, pemeriksaan dilakukan berdasarkan ketersediaan data BPS dan kesesuaian agregasi wilayah. Khusus `var2191`, kategori Desa Sangat Tertinggal, Desa Tertinggal, dan Jumlah diperiksa konsistensinya. Data jumlah desa juga tidak dibandingkan antarprovinsi tanpa mempertimbangkan perbedaan ukuran dan cakupan wilayah.
+Tabel `rekonsiliasi_nasional.parquet` memuat **56 baris periode** (`1996`, `1999`–`2026-S1`):
+- **5 baris berstatus `Dapat dibandingkan` (`2007`–`2011`):** kedua sumber sama-sama berformat tahunan (`AAAA`). Selisih (`nilai_bps - nilai_wdi`) berada pada rentang **-0,05 s.d. +0,03 poin persentase (pp)** dengan rata-rata selisih absolut **0,026 pp**.
+- **51 baris berstatus `Tidak dapat dibandingkan`:**
+  - **9 baris (`1996`, `1999`–`2006`):** hanya terisi pada `nilai_wdi` (`16,0%` s.d. `23,4%`), sebelum `var192` mulai terbit tahun `2007` (`1997`–`1998` kosong di WDI sesuai `K-003`).
+  - **14 baris tahunan (`2012`–`2025`):** hanya terisi pada `nilai_wdi` (`8,5%` s.d. `12,0%`) karena kunci periode WDI berformat `AAAA`.
+  - **27 baris semesteran (`2012-S1` s.d. `2025-S2`, tanpa `2023-S2`):** hanya terisi pada `nilai_bps` (`8,25%` s.d. `11,96%`) karena kunci periode BPS berformat `AAAA-S1` dan `AAAA-S2` (`K-014`).
+  - **1 baris (`2026-S1`):** hanya terisi pada `nilai_bps` (`8,07%`) karena data WDI berakhir pada `2025` (`K-005`).
+
+#### B. Rekonsiliasi Lengkap Pasangan P1 (`var192` Indonesia vs WDI `SI.POV.NAHC`, 2007–2025)
+
+Berdasarkan baris nasional (`wilayah_kode = 9999`) pada `data/gold/gudang.duckdb` (`silver`) dan `rekonsiliasi_nasional.parquet`, pembandingan WDI terhadap **BPS Tahunan (`2007`–`2011`)** dan **BPS Semester 1 / Maret (`2012`–`2025`)** serta **BPS Semester 2 / September (`2012`–`2025`)** menghasilkan selisih (`BPS - WDI`) sebagai berikut:
+
+| Tahun | BPS (`var192` Tahunan / S1) | BPS (`var192` S2) | WDI (`SI.POV.NAHC`) | Selisih `BPS (Tahunan/S1) - WDI` (pp) | Selisih `BPS (S2) - WDI` (pp) | Status di `rekonsiliasi_nasional.parquet` | Kategori Penjelasan |
+|---|---:|---:|---:|---:|---:|---|---|
+| 2007 | 16,58 | — | 16,6 | -0,02 | — | Dapat dibandingkan | `metode` (pembulatan 1 desimal) |
+| 2008 | 15,42 | — | 15,4 | +0,02 | — | Dapat dibandingkan | `metode` (pembulatan 1 desimal) |
+| 2009 | 14,15 | — | 14,2 | -0,05 | — | Dapat dibandingkan | `metode` (pembulatan 1 desimal) |
+| 2010 | 13,33 | — | 13,3 | +0,03 | — | Dapat dibandingkan | `metode` (pembulatan 1 desimal) |
+| 2011 | 12,49 | — | 12,5 | -0,01 | — | Dapat dibandingkan | `metode` (pembulatan 1 desimal) |
+| 2012 | 11,96 (S1) | 11,66 | 12,0 | -0,04 | -0,34 | Tidak dapat dibandingkan (`2012` vs `2012-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2013 | 11,37 (S1) | 11,47 | 11,4 | -0,03 | +0,07 | Tidak dapat dibandingkan (`2013` vs `2013-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2014 | 11,25 (S1) | 10,96 | 11,3 | -0,05 | -0,34 | Tidak dapat dibandingkan (`2014` vs `2014-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2015 | 11,22 (S1) | 11,13 | 11,2 | +0,02 | -0,07 | Tidak dapat dibandingkan (`2015` vs `2015-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2016 | 10,86 (S1) | 10,70 | 10,9 | -0,04 | -0,20 | Tidak dapat dibandingkan (`2016` vs `2016-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2017 | 10,64 (S1) | 10,12 | 10,6 | +0,04 | -0,48 | Tidak dapat dibandingkan (`2017` vs `2017-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2018 | 9,82 (S1) | 9,66 | 9,8 | +0,02 | -0,14 | Tidak dapat dibandingkan (`2018` vs `2018-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2019 | 9,41 (S1) | 9,22 | 9,4 | +0,01 | -0,18 | Tidak dapat dibandingkan (`2019` vs `2019-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2020 | 9,78 (S1) | 10,19 | 9,8 | -0,02 | +0,39 | Tidak dapat dibandingkan (`2020` vs `2020-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2021 | 10,14 (S1) | 9,71 | 10,1 | +0,04 | -0,39 | Tidak dapat dibandingkan (`2021` vs `2021-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2022 | 9,54 (S1) | 9,57 | 9,5 | +0,04 | +0,07 | Tidak dapat dibandingkan (`2022` vs `2022-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2023 | 9,36 (S1) | — | 9,4 | -0,04 | — | Tidak dapat dibandingkan (`2023` vs `2023-S1`) | `metode` (kunci periode + pembulatan S1); `cakupan` (`2023-S2` tidak terbit) |
+| 2024 | 9,03 (S1) | 8,57 | 9,0 | +0,03 | -0,43 | Tidak dapat dibandingkan (`2024` vs `2024-S1`) | `metode` (kunci periode + pembulatan S1) |
+| 2025 | 8,47 (S1) | 8,25 | 8,5 | -0,03 | -0,25 | Tidak dapat dibandingkan (`2025` vs `2025-S1`) | `metode` (kunci periode + pembulatan S1) |
+
+- **Bukti pilihan semester WDI (`K-014`):** Untuk `14` tahun (`2012`–`2025`), `BPS S1 - WDI` memiliki rentang selisih **-0,05 s.d. +0,04 pp** (rata-rata absolut **0,032 pp**), sedangkan `BPS S2 - WDI` (`13` tahun) memiliki rentang **-0,48 s.d. +0,39 pp** (rata-rata absolut **0,258 pp**). Pada keseluruhan **19 tahun irisan (`2007`–`2025`)**, selisih `BPS (Tahunan/S1) - WDI` tidak pernah melampaui **0,05 pp** (rata-rata absolut **0,031 pp**), yang membuktikan WDI `SI.POV.NAHC` menggunakan angka **Semester 1 (Maret)** BPS yang dibulatkan ke 1 desimal.
+
+#### C. Rekonsiliasi Seri Desa (`var2190` & `var2191`, 2019–2021)
+
+Penjumlahan 33 provinsi aktif di panel Gold (`panel_var2190.parquet`, `panel_var2191.parquet`, dan `panel.parquet`) dibandingkan dengan baris Indonesia (`9999`) di `gudang.duckdb`:
+
+| Seri & Rincian | Tahun | Agregat 33 Provinsi (Gold) | Baris Indonesia (`9999`, BPS) | Selisih (Gold − BPS) | Selisih Kontekstual (`var2191 Jumlah - var2190`) | Kategori Penjelasan |
+|---|---:|---:|---:|---:|---:|---|
+| `var2190` (`Tidak ada` / Desa Mandiri) | 2019 | 1.444 | 1.444 | 0 | — | — |
+| `var2190` (`Tidak ada` / Desa Mandiri) | 2020 | 2.310 | 2.310 | 0 | — | — |
+| `var2190` (`Tidak ada` / Desa Mandiri) | 2021 | 2.906 | 2.906 | 0 | — | — |
+| `var2191` (`Desa Sangat Tertinggal`) | 2019 | 6.180 | 6.180 | 0 | — | `definisi` (subkategori) |
+| `var2191` (`Desa Sangat Tertinggal`) | 2020 | 5.469 | 5.469 | 0 | — | `definisi` (subkategori) |
+| `var2191` (`Desa Sangat Tertinggal`) | 2021 | 5.061 | 5.061 | 0 | — | `definisi` (subkategori) |
+| `var2191` (`Desa Tertinggal`) | 2019 | 12.972 | 12.972 | 0 | — | `definisi` (subkategori) |
+| `var2191` (`Desa Tertinggal`) | 2020 | 9.777 | 9.777 | 0 | — | `definisi` (subkategori) |
+| `var2191` (`Desa Tertinggal`) | 2021 | 8.154 | 8.154 | 0 | — | `definisi` (subkategori) |
+| `var2191` (`Jumlah`: Sangat Tertinggal + Tertinggal) | 2019 | 19.152 | 19.152 | 0 | 17.708 | `definisi` (`var2191` vs `var2190`); `cakupan` (33 provinsi) |
+| `var2191` (`Jumlah`: Sangat Tertinggal + Tertinggal) | 2020 | 15.246 | 15.246 | 0 | 12.936 | `definisi` (`var2191` vs `var2190`); `cakupan` (33 provinsi) |
+| `var2191` (`Jumlah`: Sangat Tertinggal + Tertinggal) | 2021 | 13.215 | 13.215 | 0 | 10.309 | `definisi` (`var2191` vs `var2190`); `cakupan` (33 provinsi) |
+
+### 3. Penjelasan Setiap Kategori Selisih
+
+1. **`metode` (Metode Pengukuran, Penyajian, dan Resolusi Periode):**
+   Seluruh selisih numerik pada pasangan `P1` (`2007`–`2025`, rentang `-0,05` s.d. `+0,04` pp, rata-rata absolut `0,031` pp) berasal dari perbedaan presisi angka (BPS 2 desimal vs WDI 1 desimal) dan pemilihan periode tahunan WDI yang mengambil rilis Semester 1 (Maret) BPS sejak `2012`. Pada `rekonsiliasi_nasional.parquet`, perbedaan format periode (`AAAA` di WDI vs `AAAA-S1`/`AAAA-S2` di BPS) membuat `41` baris (`14` tahunan WDI + `27` semesteran BPS) pada `2012`–`2025` terpisah barisnya sesuai aturan non-agregasi semester (`K-014`).
+2. **`cakupan` (Cakupan Periode, Rincian, dan Wilayah):**
+   - *Periode:* WDI `SI.POV.NAHC` memiliki `9` observasi pra-2007 (`1996`, `1999`–`2006`) yang belum ada di BPS `var192`, sementara `2026-S1` (`8,07%`) hanya tersedia di BPS (`K-005`), `2023-S2` tidak diterbitkan BPS (`K-016`), dan `1997`–`1998` kosong di WDI (`K-003`).
+   - *Rincian:* Rincian `Perkotaan` dan `Perdesaan` `var192` tidak dipasangkan dengan WDI karena `SI.POV.NAHC` hanya menyediakan angka agregat nasional (`K-004`).
+   - *Wilayah:* Agregat Gold `var2190` dan `var2191` identik dengan baris Indonesia (`selisih = 0`), dengan cakupan `33` dari `38` provinsi karena DKI Jakarta tidak memiliki desa (`tidak_diterbitkan`/`kosong`, `K-015`, `K-016`) dan 4 DOB Papua baru terbentuk setelah `2021` (`belum_ada`/`belum_terbit`, `K-001`, `K-015`, `K-016`).
+3. **`definisi` (Definisi Indikator dan Klasifikasi Kategori):**
+   Pada pasangan `P1`, BPS `var192` (`10.1.1(f)` di berkas, kode SDG global `1.2.1`) dan WDI `SI.POV.NAHC` (`1.2.1`) mengukur konsep garis kemiskinan nasional yang sama sehingga tidak ada selisih definisi. Sebaliknya, pada pasangan kontekstual `P2`, perbedaan besar antara `var2191` (`19.152` → `13.215` desa) dan `var2190` (`1.444` → `2.906` desa) mencerminkan perbedaan definisi status desa (tertinggal/sangat tertinggal vs mandiri). Pada `var2190` dan `var2191`, perbedaan sumber kerangka desa antara `2020` (*Updating Podes 2020* / Kepmendagri 146/2020) dan `2021` (*Pendataan Podes 2021*) telah ditandai sebagai `patahan_seri` di `panel.parquet` (`K-015`).
+4. **`vintage` (Versi Rilis / Snapshot Data):**
+   Data mentah BPS hanya tersedia dalam satu *snapshot* (`2026-10-20`, dengan pembaruan `var192` tanggal `2026-08-05` dan `var2190`/`var2191` tanggal `2019-12-01`), sehingga revisi antar-*snapshot* BPS belum dapat diuji (`K-010`, `K-012`). Keselarasan angka WDI dengan BPS `var192` hingga `2025-S1` (`8,47%` vs `8,5%`) menunjukkan tidak ada ketertinggalan *vintage* pada rilis `2026-10-20`; analisis revisi antar-142 rilis arsip WDI akan diperdalam pada Tahap 7.
+5. **`belum terjelaskan` (Selisih yang Belum Terjelaskan):**
+   **Tidak ada (`0` observasi)** selisih rekonsiliasi pada pasangan `P1` maupun agregat desa (`P2a`, `P2b`) yang masuk kategori `belum terjelaskan` — seluruh deviasi numerik pada `2007`–`2025` terjelaskan oleh pembulatan `1` desimal (`|selisih| <= 0,05` pp) dan agregat desa sama persis (`selisih = 0`). *(Catatan: penurunan serentak `var192` pada tahun `2008` di 33 provinsi dicatat sebagai indikasi patahan seri internal seri `var192` pada `K-006` yang menunggu verifikasi metodologi sumber, namun pada rekonsiliasi nasional `2008`, BPS `15,42%` vs WDI `15,4%` tetap hanya berselisih pembulatan `+0,02` pp.)*
 
 ## Validasi dan Reproduksibilitas
 
