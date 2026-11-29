@@ -306,7 +306,12 @@ def jalankan(silver):
                 nama_tabel, koneksi, if_exists="replace", index=False
             )
 
-    nasional.jalankan(data)
+    hasil_nasional = nasional.jalankan(data)
+    hasil["tabel_nasional"] = hasil_nasional["tabel_nasional"]
+    with sqlite3.connect(FOLDER_GOLD / "gold.sqlite") as koneksi:
+        hasil["tabel_nasional"].to_sql(
+            "tabel_nasional", koneksi, if_exists="replace", index=False
+        )
     muat_sql.jalankan()
     return hasil
 
