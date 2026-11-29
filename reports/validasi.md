@@ -24,8 +24,8 @@
 | Gold | kelengkapan_panel_panjang | LOLOS | Panel panjang memiliki 1482 baris. |
 | Gold | keunikan_panel_panjang | LOLOS | Ditemukan 0 baris dengan indikator, wilayah, dan periode berulang. |
 | Gold | konsistensi_status_panel_panjang | LOLOS | Status sel sesuai dengan ketersediaan nilai. |
-| Gold | kelengkapan_rekonsiliasi | LOLOS | Tabel rekonsiliasi memiliki 56 baris. |
-| Gold | konsistensi_selisih | LOLOS | 5 pasangan nilai BPS dan WDI diperiksa. |
+| Gold | kelengkapan_rekonsiliasi | LOLOS | Tabel rekonsiliasi memiliki 48 baris. |
+| Gold | konsistensi_selisih | LOLOS | 25 pasangan nilai BPS dan WDI diperiksa. |
 | Gold | penanda_sel_panel_var192 | LOLOS | panel_var192: 1254 baris, 38 provinsi x 33 periode diperiksa tanpa imputasi celah. |
 | Gold | penanda_sel_panel_var2190 | LOLOS | panel_var2190: 114 baris, 38 provinsi x 3 periode diperiksa tanpa imputasi celah. |
 | Gold | penanda_sel_panel_var2191 | LOLOS | panel_var2191: 114 baris, 38 provinsi x 3 periode diperiksa tanpa imputasi celah. |

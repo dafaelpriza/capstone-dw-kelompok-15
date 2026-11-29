@@ -6,5 +6,8 @@
   "sel_gold_kosong": 153,
   "sel_gold_terisi": 1329,
   "seri_panel": 3,
-  "silver_tidak_terpilih": 2429
+  "silver_tidak_terpilih": 2429,
+  "baris_sql_gold_panel": 1482,
+  "baris_sql_gold_nasional": 67,
+  "baris_sql_gold_rekonsiliasi": 48
 }
