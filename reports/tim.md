@@ -138,6 +138,12 @@ Selain itu, tim telah menetapkan aturan identifikasi duplikasi dan revisi data s
 
 Setiap keputusan dicatat dalam `log-keputusan.csv`, sedangkan hasil profiling dan deteksi calon anomali disimpan dalam berkas laporan. Pendekatan ini menjaga keterlacakan data serta memastikan bahwa perubahan pada tahap berikutnya dapat dipertanggungjawabkan.
 
+### Pilihan Penyimpanan Basis Data (DuckDB) vs Dokumen JSON Mentah
+
+Pada lapisan *Bronze/Raw*, respons mentah BPS dan WDI dipertahankan dalam format dokumen JSON asli agar seluruh struktur bersarang (*nested*) dan metadata sumber terjaga utuh tanpa risiko kehilangan atribut saat ekstraksi awal. Sebaliknya, pada lapisan *Silver* dan *Gold* (`panel`, `tabel_nasional`, dan `rekonsiliasi_nasional`), tim menggunakan basis data kolumnar relasional **DuckDB** (`data/gold/gudang.duckdb`) yang didefinisikan melalui skema DDL berkunci primer (`PRIMARY KEY`) serta batasan tipe dan rentang nilai (`CHECK`) pada `src/gold/silver.sql`.
+
+Pendekatan relasional ber-skema cocok untuk lapisan terkurasi karena menjamin integritas entitas (mencegah duplikasi kombinasi wilayah × periode × indikator), memastikan konsistensi tipe numerik sebelum analisis, serta mempercepat kueri analitik dan rekonsiliasi lintas-tabel secara lokal tanpa memerlukan server basis data terpisah. Berkas biner `data/gold/gudang.duckdb` dikecualikan dari repositori Git melalui `.gitignore` dan dibentuk ulang secara deterministik setiap kali `python pipeline.py` dijalankan, dengan verifikasi otomatis yang memastikan jumlah baris setiap tabel SQL identik dengan berkas Parquet Silver dan Gold (`silver=3897`, `panel=1482`, `tabel_nasional=67`, `rekonsiliasi_nasional=48`).
+
 ## Integrasi dan Rekonsiliasi
 
 Bagian ini mendokumentasikan hasil integrasi dan rekonsiliasi lintas sumber pada lapisan Gold (`data/gold/rekonsiliasi_nasional.parquet`, `data/gold/gudang.duckdb`, `data/gold/panel_var192.parquet`, `data/gold/panel_var2190.parquet`, `data/gold/panel_var2191.parquet`, dan `data/gold/panel.parquet`) beserta aturan yang tercatat di `log-keputusan.csv`. Seluruh selisih dijelaskan dan **tidak dihapus** ataupun diisi secara sintetis.
