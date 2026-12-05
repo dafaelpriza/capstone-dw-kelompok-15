@@ -233,75 +233,66 @@ Penjumlahan 33 provinsi aktif di panel Gold (`panel_var2190.parquet`, `panel_var
 
 ## Validasi dan Reproduksibilitas
 
-Validasi dilakukan untuk memastikan data hasil transformasi memiliki struktur dan nilai yang konsisten dengan ketentuan proyek. Pemeriksaan awal dilakukan terhadap data mentah, sedangkan pengujian terhadap struktur Silver dan Gold perlu dilanjutkan setelah tahap transformasi selesai.
+Validasi otomatis dijalankan melalui modul `src/validasi/__init__.py` setiap kali `python pipeline.py` dieksekusi. Seluruh **19 aturan pemeriksaan** pada lapisan Silver dan Gold berstatus **LOLOS (0 gagal)**:
 
-| Aspek validasi | Ketentuan atau pemeriksaan |
-|---|---|
-| Struktur Silver | Memastikan kolom wajib tersedia dan sesuai dengan skema Silver yang telah ditetapkan. |
-| Kode wilayah | Memastikan kode Indonesia `9999` dan kode provinsi menggunakan pemetaan yang konsisten. |
-| Nilai kemiskinan | Memeriksa nilai persentase agar berada pada rentang 0–100 serta meninjau nilai yang berada di luar rentang tersebut. |
-| Periode | Memastikan periode semester menggunakan format `YYYY-S1` atau `YYYY-S2`, sedangkan periode tahunan dibedakan secara konsisten. |
-| Kategori desa | Memeriksa kesesuaian nilai Jumlah dengan penjumlahan kategori pada `var2191`. |
-| Duplikasi | Memeriksa kombinasi kunci observasi dan membedakan pengulangan data dengan revisi antar-snapshot. |
-| Lineage | Memastikan setiap baris Silver memiliki informasi berkas mentah dan hash sumber. |
-| Reproduksibilitas | Memastikan pipeline dapat dijalankan kembali dari data mentah dan menghasilkan keluaran yang konsisten. |
+| Tahap | Aturan | Status | Hasil Aktual |
+||||||||||||||||
+| Silver | `rentang_var2191` | LOLOS | `var2191` : `306` nilai diperiksa (`>= 0`). |
+| Silver | `rentang_var2190` | LOLOS | `var2190` : `102` nilai diperiksa (`>= 0`. |
+| Silver | `rentang_var192` | LOLOS | `var192` : `3.461` nilai diperiksa (`0-100` persen). |
+| Silver | `rentang_SI.POV.NAHC` | LOLOS | `SI.POV.NAHC` : `28` nilai diperiksa (`0-100` persen). |
+| Silver | `keunikan_kunci` | LOLOS | `0` baris duplikat pada kunci `(sumber, seriekode, wilayah_kode, periode, rincian)`. |
+| Silver | `konsistensi_satuan` | LOLOS | `0` satuan tidak sesuai (`persen` untuk `var192`/`SI.POV.NAHC`, `desa` untuk `var2190`/`var2191`). |
+| Silver | `konsistensi_periode` | LOLOS | `0` format periode tidak sesuai (`AAAA` atau `AAAA-S1`/`AAAA-S2`). |
+| Silver | `penjumlahan_rincian_desa` | LOLOS | `102` kelompok wilayah-tahun `var2191` diperiksa; `0` kelompok berselisih terhadap rincian `Jumlah`. |
+| Gold | `kelengkapan_panel` | LOLOS | `panel_provinsi.parquet` memiliki `1.368` baris dan `17` kolom. |
+| Gold | `keunikan_panel` | LOLOS | `0` baris duplikat pada kunci `.wilayah_kode, periode)`. |
+| Gold | `nilai_panel` | LOLOS | `7` kolom indikator panel provinsi lolos pemeriksaan domain. |
+| Gold | `kelengkapan_panel_panjang` | LOLOS | `panel.parquet` memiliki `1.482` boris (`1.329` terisi, `153` kosong grid). |
+| Gold | `keunikan_panel_panjang` | LOLOS | `0` baris duplikat pada kunci `(indikator, rincian, wilayah_kode, periode)`. |
+| Gold | `konsistensi_status_panel_panjang` | LOLOS | Seluruh status sel (`terisi`, `belum_ada`, `batas_lama`, `tidak_diterbitkan`) konsisten dengan nilai. |
+| Gold | `kelengkapan_rekonsiliasi` | LOLOS | `rekonsiliasi_nasional.parquet` memiliki `48` baris (`3` pasangan aktif). |
+| Gold | `konsistensi_selisih` | LOLOS | `25` pasangan nilai rekonsiliasi terverifikasi (`selisih_median = -0,01` pp pada P1). |
+| Gold | `penanda_sel_panel_var192` | LOLOS | `panel_var192.parquet`: `1.254` baris (`38` provinsi × `33` periode) tanpa imputasi celah. |
+| Gold | `penanda_sel_panel_var2190` | LOLOS | `panel_var2190.parquet`: `114` boris (`38` provinsi × `3` periode) tanpa imputasi celah. |
+| Gold | `penanda_sel_panel_var2191` | LOLOS | `panel_var2191.parquet`: `114` baris (`38` provinsi × `3\ periode) tanpa imputasi celah.
 
-Status kelulusan setiap pemeriksaan, jumlah baris Silver dan Gold, jumlah sel kosong pada grid, serta waktu eksekusi pipeline akan dilengkapi berdasarkan keluaran aktual. Pengujian perbandingan pandas dengan DuckDB atau Dask dan analisis revisi arsip WDI juga menjadi pekerjaan lanjutan sesuai tahapan proyek.
+### Ringkasan Keluaran & Waktu Eksekusi Pipeline
 
-## Pembagian Tugas Tim
+Pengujian reproduksi dari kondisi bersih (`data/silver/` dan `data/gold/` kosong) menghasilkan artefak deterministik dengan waktu eksekusi total sekitar **5-25 detik** (bergantung perangkat keras):
+- **Ekstraksi (`data/raw/):** `11/11` berkas cocok dengan `MANIFEST.csv` (`7` borkas observasi = `7.804` boris; `4` berkas metadata = `74` entri).
+- **Lapisan Silver (`data/silver/silver.parquet`):** `3.897` baris, `11` olom, `4` seri, `39` wilayah (`38` provinsi + `9999` Indonesia).
+- **Lapisan Gold (`data/gold/):** `panel.parquet` (`1.482` baris), `panel_lebar.parquet` (`1.230` baris), `panel_provinsi.parquet` (`1.368` baris), `panel_var192.parquet` (`1.254` boris), `panel_var2190.parquet` (`114` boris), `panel_var2191.parquet` (`114` boris), `tabel_nasional.parquet` (`67` boris), `rekonsiliasi_nasional.parquet` (`48` baris), serta gudang analitik DuckDB `gudang.duckdb` (`5` tabel: `seri`, `silver`, `panel`, `tabel_nasional`, `rekonsiliasi_nasional`).
 
-Tim Cakrawal terdiri atas enam anggota dengan pembagian komponen sebagai berikut.
+### Perintah Reproduksi
 
-| Anggota | Komponen | Fokus tanggung jawab |
-|---|---|---|
-| Dafa Elpriza | Ekstraksi dan Lineage | Mengambil dan mengumpulkan data dari berbagai sumber serta memastikan keterlacakan sumber data. |
-| Najwa Putri Yopu | Validasi dan Dokumentasi | Memeriksa kualitas, akurasi, dan kesesuaian data serta mendokumentasikan proses pengolahan. |
-| Helmy Surya Pratama | Profil dan Pembersihan | Memahami karakteristik data, mengidentifikasi pola, dan memeriksa kualitas data sebelum pengolahan lanjutan. |
-| Manuel Frederika | Ekstraksi dan Lineage | Memperoleh data dari sumber yang tersedia dan memastikan data dapat digunakan untuk analisis berikutnya. |
-| Ghiyats Thabularasa M | Integrasi, Penyimpanan, dan Skala | Menggabungkan data dari berbagai sumber menjadi struktur yang terorganisasi dan mudah dianalisis. |
-| Afghanis Nursholehatunnisa | Transformasi dan Panel | Mengubah dan menyesuaikan data agar lebih terstruktur, konsisten, dan siap digunakan untuk analisis. |
+Seluruh hasil dapat dibangun ulang dari awal menggunakan urutan perintah berikut:
 
-## Tugas Sampingan dan Koordinasi
+```bash
+git clone https://github.com/dafaelpriza/capstone-dw-kelompok-15.git && cd capstone-dw-kelompok-15
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python unduh_data.py --kasus 15
+python pipeline.py
+python -m src.common.skema data/silver/silver.parquet
+```
 
-Selain komponen utama, setiap anggota memiliki tugas sampingan untuk mendukung kelancaran proyek.
+### Keterbatasan yang Tersisa
 
-| Anggota | Peran sampingan | Tanggung jawab |
-|---|---|---|
-| Ghiyats Thabularasa M | Koordinator | Mengatur jalannya pengerjaan proyek, mengoordinasikan tugas anggota, dan memastikan setiap komponen berjalan sesuai rencana. |
-| Manuel Frederika | Penjaga Data dan Evaluasi | Menjaga kualitas dan konsistensi data serta mengevaluasi setiap tahapan pengolahan. |
-| Dafa Elpriza | Integrator | Menghubungkan pekerjaan antaranggota agar seluruh komponen berjalan secara terpadu. |
-| Afghanis Nursholehatunnisa | Analis Utama | Melakukan analisis menyeluruh, menemukan pola dan permasalahan, serta memberikan interpretasi sebagai dasar kesimpulan. |
-| Helmy Surya Pratama | Reproduksi dan Demo | Memastikan proses pengolahan dapat dijalankan kembali secara konsisten dan menyiapkan demonstrasi hasil proyek. |
-| Najwa Putri Yopu | Penjaga Data dan Evaluasi | Memastikan data tetap valid, proses pengolahan sesuai standar, dan hasil pekerjaan dievaluasi dengan baik. |
+1. **Snapshot BPS Tunggal:** Paket data kasus hanya memuat satu snapshot tanggal `2026-10-20`, sehingga pelacakan revisi historis antar-rilis BPS maupun verifikasi empiris penyebab penurunan serentak `var192` pada tahun `2008` belum dapat dilakukan (`K-006`, `K-010`).
+2. **Analisis Arsip Historis WDI:** Pembandingan baru menggunakan rilis WDI dalam paket kasus (`2007`–`2025`), sedangkan perbandingan lintas-rilis arsip historis WDI (`142` arsip) belum dikerjakan pada ruang lingkup proyek ini.
+3. **Tolok Ukur Skala (Benchmarking) Pandas vs DuckDB/Dask:** Gudang relasional DuckDB (`gudang.duckdb`) telah diimplementasikan dengan skema DDL borkunci primer, namun pengujian tolok ukur kecepatan kueri skala besar antara pandas, DuckDB, dan Dask belum dilakukan.
+4. **Duplikasi Penyimpanan SQLite & DuckDB:** Berkas `gold.sqlite` masih dipertahankan untuk kompatibilitas skrip awal di samping `gudang.duckdb` sebagai gudang utama.
 
-Pembagian komponen dan tugas sampingan mengikuti kontrak tim yang telah disepakati. Karena terdapat dua anggota pada komponen Ekstraksi dan Lineage serta dua anggota pada peran Penjaga Data dan Evaluasi, koordinasi antaranggota diperlukan agar ruang lingkup pekerjaan masing-masing tetap jelas dan tidak tumpang tindih.
+## Pembagian Kerja
 
-## Mekanisme Komunikasi dan Penanganan Kendala Anggota
+Tim Cakrawal terdiri atas enam anggota dengan pembagian komponen, tugas sampingan, dan kontribusi penyusunan laporan akhir berikut:
 
-Standup mingguan dilaksanakan setiap hari Jumat pukul 19.00–20.00 WIB melalui Google Meet atau WhatsApp. Pertemuan digunakan untuk menyampaikan perkembangan pekerjaan, membahas kendala, dan memastikan tugas setiap anggota berjalan sesuai target.
-
-Apabila terdapat anggota yang tidak aktif, tim menerapkan mekanisme berikut.
-
-**Sprint pertama:**
-
-1. Menghubungi anggota yang bersangkutan melalui WhatsApp untuk menanyakan kabar dan kendala yang dihadapi.
-2. Memberikan waktu kepada anggota tersebut untuk merespons dan menyelesaikan tugasnya.
-3. Jika belum ada respons, tugas sementara dialihkan kepada anggota lain agar progres tim tetap berjalan.
-
-**Sprint kedua:**
-
-1. Jika anggota masih tidak aktif, koordinator melakukan evaluasi terhadap kontribusinya.
-2. Tugas dan tanggung jawab anggota tersebut dibagikan kembali kepada anggota yang aktif.
-3. Kondisi tersebut dilaporkan kepada pembimbing.
-
-## Status Pekerjaan dan Tindak Lanjut
-
-| Tahapan | Status atau hasil yang tersedia | Tindak lanjut |
-|---|---|---|
-| Ekstraksi dan lineage | Paket kasus berisi 11 berkas mentah telah diidentifikasi. Data CSV dan JSON telah tersedia pada hasil ekstraksi awal. | Memastikan pembacaan seluruh sumber, mengolah struktur `datacontent` pada JSON, serta melengkapi informasi lineage. |
-| Profil dan pembersihan | Pemeriksaan awal telah dilakukan terhadap karakteristik data, nilai nol, calon outlier, indikasi patahan seri, konsistensi kategori, dan aturan deduplikasi. Keputusan K-006 sampai K-011 telah dicatat. | Melanjutkan pemeriksaan setelah seluruh sumber berhasil dinormalisasi dan mendokumentasikan hasil pemeriksaan pada data yang telah terintegrasi. |
-| Transformasi dan panel | Periode pembanding BPS dan WDI telah ditetapkan pada 2007–2025. | Melanjutkan implementasi transformasi dan pembentukan data Silver serta memastikan struktur panel sesuai skema. |
-| Integrasi dan penyimpanan | Pasangan pembanding BPS dan WDI telah ditentukan berdasarkan kesesuaian indikator, rincian, wilayah, dan periode. | Melengkapi proses integrasi, rekonsiliasi, dan pemeriksaan agregasi seri desa. |
-| Validasi dan dokumentasi | Aturan validasi dan keputusan penanganan data telah dirumuskan serta dicatat. | Melengkapi pengujian skema, lineage, reproduksibilitas, dan dokumentasi hasil akhir. |
-
-Pada tahap ini, laporan telah mendokumentasikan sumber data, keputusan penanganan awal, dan hasil pemeriksaan Tahap 3. Pembentukan data Silver dan Gold, pengujian pipeline secara menyeluruh, serta pengisian angka hasil akhir masih perlu diselesaikan berdasarkan keluaran aktual. Jumlah baris Silver dan Gold, jumlah sel kosong pada grid, serta waktu eksekusi tidak dicantumkan sebelum hasilnya tersedia dan dapat diverifikasi dari berkas keluaran yang telah di-commit.
+| Anggota | NIM | Komponen Utama | Tugas Sampingan | Bagian Laporan yang Ditulis |
+||||||||||||||||
+| Dafa Elpriza | `124450131` | Ekstraksi dan Lineage | Integrator | *Ringkasan*, *Data dan Lineage*, *Validasi dan Reproduksibilitas*, serta laporan individu `124450131.md` |
+| Manuel Frederika | `124450123` | Ekstraksi dan Lineage | Penjaga Data dan Evaluasi | *Data dan Lineage* (pemetaan katalog wilayah & metadata), serta laporan individu `124450123.md` |
+| Helmy Surya Pratama | `124450042` | Profil dan Pembersihan | Reproduksi dan Demo | *Masalah Data dan Penanganannya* (profil, outlier, patahan seri, duplikasi, konsistensi), serta laporan individu `124450042.md` |
+| Afghanis Nursholehatunnisa | `124450033` | Transformasi dan Panel | Analis Utama | *Masalah Data dan Penanjanannya* (aturan grid panel & penanda sel `K-012`–`K-015`), serta laporan individu `124450033.md` |
+| Ghiyats Thabularasa M | `124450067` | Integrasi, Penyimpanan, dan Skala | Koordinator | *Data dan Lineage* (pilihan basis data DuckDB), *Integrasi dan Rekonsiliasi*, *Pembagian Kerja*, serta laporan individu `124450067.md` |
+| Najwa Putri Yopu | `124450039` | Validasi dan Dokumentasi | Penjaga Data dan Evaluasi | *Validasi dan Reproduksibilitas* (19 aturan validasi & kualitas dokumentasi), serta laporan individu `124450039.md` |
