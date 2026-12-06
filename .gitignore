@@ -7,3 +7,14 @@ data/LISENSI.md
 __pycache__/
 .ipynb_checkpoints/
 .venv/
+
+# Sprint 3 — bersihkan artefak sementara & data mentah besar
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+data/raw/
+*.db
+*.sqlite
+*.sqlite3
